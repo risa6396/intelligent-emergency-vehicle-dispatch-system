@@ -1,0 +1,31 @@
+@import 'leaflet/dist/leaflet.css';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: 242 244 246; --panel: 255 255 255; --panel2: 247 249 250; --line: 217 224 230;
+  --ink: 20 32 42; --mute: 90 104 117; --brand: 8 126 148;
+  --crit: 200 40 33; --high: 192 88 20; --med: 150 106 0; --low: 30 100 190; --ok: 20 130 85;
+}
+.dark {
+  --bg: 13 18 23; --panel: 21 28 35; --panel2: 27 36 45; --line: 38 49 59;
+  --ink: 230 235 239; --mute: 138 152 165; --brand: 60 196 214;
+  --crit: 240 68 59; --high: 240 128 60; --med: 227 179 65; --low: 76 155 232; --ok: 52 178 123;
+}
+
+html, body, #root { height: 100%; }
+body { @apply bg-bg text-ink font-sans antialiased; font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+.num { font-family: 'Barlow Semi Condensed', Barlow, system-ui, sans-serif; }
+
+/* Leaflet: dim OSM tiles in dark mode so markers carry the contrast. */
+.dark .leaflet-tile { filter: invert(1) hue-rotate(180deg) brightness(0.88) contrast(0.92) saturate(0.7); }
+.leaflet-container { background: rgb(var(--bg)); font-family: inherit; }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: rgb(var(--panel)); color: rgb(var(--ink)); }
+.leaflet-popup-content { margin: 10px 12px; font-size: 13px; }
+.veh-icon { display: grid; place-items: center; border-radius: 9999px; border: 2px solid rgb(var(--panel)); color: #fff; font-weight: 700; font-size: 11px; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4); }
+.inc-icon { display: grid; place-items: center; width: 26px; height: 26px; transform: rotate(45deg); border: 2px solid #fff; border-radius: 4px; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4); }
+.inc-icon > span { transform: rotate(-45deg); color: #fff; font-weight: 700; font-size: 11px; }
+@media (prefers-reduced-motion: no-preference) { .inc-crit { animation: ring 2s ease-out infinite; } }
+@keyframes ring { 0% { box-shadow: 0 0 0 0 rgb(240 68 59 / 0.6); } 100% { box-shadow: 0 0 0 16px rgb(240 68 59 / 0); } }

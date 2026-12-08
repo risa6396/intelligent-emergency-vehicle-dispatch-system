@@ -1,0 +1,356 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  DISPATCHER
+  DRIVER
+  VIEWER
+}
+
+enum VehicleType {
+  AMBULANCE
+  FIRE_TRUCK
+  POLICE
+  RESCUE
+  MEDICAL_RESPONSE
+}
+
+enum VehicleStatus {
+  AVAILABLE
+  DISPATCHED
+  EN_ROUTE
+  ARRIVED
+  RETURNING
+  OFFLINE
+  MAINTENANCE
+}
+
+enum IncidentType {
+  MEDICAL
+  CARDIAC
+  ACCIDENT
+  FIRE
+  POLICE
+  RESCUE
+  DISASTER
+}
+
+enum Priority {
+  ROUTINE
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum IncidentStatus {
+  REPORTED
+  DISPATCHED
+  ON_SCENE
+  RESOLVED
+  CANCELLED
+}
+
+enum DispatchStatus {
+  DISPATCHED
+  EN_ROUTE
+  ARRIVED
+  COMPLETED
+  CANCELLED
+}
+
+enum RoadStatus {
+  OPEN
+  BLOCKED
+}
+
+enum TrafficLevel {
+  LOW
+  MODERATE
+  HIGH
+  SEVERE
+}
+
+enum NotificationType {
+  CRITICAL_INCIDENT
+  DISPATCH_CONFIRMED
+  VEHICLE_UNAVAILABLE
+  ROUTE_BLOCKED
+  ROUTE_RECALCULATED
+  VEHICLE_ARRIVED
+  INCIDENT_RESOLVED
+  DRIVER_DELAY
+  SYSTEM
+}
+
+model User {
+  id           String         @id @default(cuid())
+  email        String         @unique
+  name         String
+  passwordHash String
+  role         Role
+  active       Boolean        @default(true)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  vehicle      Vehicle?
+  notifications Notification[]
+  auditLogs    AuditLog[]
+  createdIncidents  Incident[] @relation("IncidentCreatedBy")
+  assignedIncidents Incident[] @relation("IncidentDispatcher")
+}
+
+model Station {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  address   String
+  lat       Float
+  lon       Float
+  createdAt DateTime  @default(now())
+  vehicles  Vehicle[]
+}
+
+model Capability {
+  id       String              @id @default(cuid())
+  code     String              @unique
+  name     String
+  category String
+  vehicles VehicleCapability[]
+}
+
+model Vehicle {
+  id               String        @id @default(cuid())
+  code             String        @unique
+  registration     String        @unique
+  name             String
+  type             VehicleType
+  model            String
+  status           VehicleStatus @default(AVAILABLE)
+  lat              Float
+  lon              Float
+  speed            Float         @default(0)
+  heading          Float         @default(0)
+  fuelLevel        Int           @default(100)
+  lastLocationAt   DateTime?
+  createdAt        DateTime      @default(now())
+  stationId        String
+  station          Station       @relation(fields: [stationId], references: [id])
+  driverId         String?       @unique
+  driver           User?         @relation(fields: [driverId], references: [id])
+  currentIncidentId String?
+  currentIncident  Incident?     @relation("VehicleCurrentIncident", fields: [currentIncidentId], references: [id])
+  capabilities     VehicleCapability[]
+  dispatches       Dispatch[]
+  locations        VehicleLocation[]
+
+  @@index([status])
+  @@index([type])
+  @@index([type, status])
+}
+
+model VehicleCapability {
+  vehicleId    String
+  capabilityId String
+  vehicle      Vehicle    @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  capability   Capability @relation(fields: [capabilityId], references: [id], onDelete: Cascade)
+
+  @@id([vehicleId, capabilityId])
+}
+
+model VehicleLocation {
+  id         String   @id @default(cuid())
+  vehicleId  String
+  vehicle    Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  lat        Float
+  lon        Float
+  speed      Float    @default(0)
+  heading    Float    @default(0)
+  recordedAt DateTime @default(now())
+
+  @@index([vehicleId, recordedAt])
+}
+
+model Incident {
+  id                   String         @id @default(cuid())
+  number               Int            @unique @default(autoincrement())
+  type                 IncidentType
+  description          String
+  severity             Priority
+  originalSeverity     Priority
+  lat                  Float
+  lon                  Float
+  address              String
+  peopleAffected       Int            @default(0)
+  requiredService      VehicleType
+  requiredCapabilities String[]
+  /// [{ service, count, capabilities[] }]
+  requirements         Json
+  status               IncidentStatus @default(REPORTED)
+  createdAt            DateTime       @default(now())
+  verifiedAt           DateTime?
+  dispatchedAt         DateTime?
+  arrivedAt            DateTime?
+  resolvedAt           DateTime?
+  createdById          String?
+  createdBy            User?          @relation("IncidentCreatedBy", fields: [createdById], references: [id])
+  assignedDispatcherId String?
+  assignedDispatcher   User?          @relation("IncidentDispatcher", fields: [assignedDispatcherId], references: [id])
+  simulated            Boolean        @default(false)
+  dispatches           Dispatch[]
+  history              IncidentHistory[]
+  vehicles             Vehicle[]      @relation("VehicleCurrentIncident")
+
+  @@index([status])
+  @@index([severity])
+  @@index([createdAt])
+}
+
+model IncidentHistory {
+  id         String   @id @default(cuid())
+  incidentId String
+  incident   Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  action     String
+  oldValue   Json?
+  newValue   Json?
+  reason     String?
+  userId     String?
+  userName   String?
+  createdAt  DateTime @default(now())
+
+  @@index([incidentId, createdAt])
+}
+
+model Dispatch {
+  id           String         @id @default(cuid())
+  incidentId   String
+  incident     Incident       @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  vehicleId    String
+  vehicle      Vehicle        @relation(fields: [vehicleId], references: [id])
+  status       DispatchStatus @default(DISPATCHED)
+  etaMinutes   Float
+  distanceKm   Float
+  score        Float?
+  explanation  Json?
+  overridden   Boolean        @default(false)
+  overrideReason String?
+  delayMinutes Float          @default(0)
+  dispatchedById String?
+  dispatchedAt DateTime       @default(now())
+  acceptedAt   DateTime?
+  startedAt    DateTime?
+  arrivedAt    DateTime?
+  completedAt  DateTime?
+  route        Route?
+
+  @@index([status])
+  @@index([incidentId])
+  @@index([vehicleId])
+}
+
+model Route {
+  id          String   @id @default(cuid())
+  dispatchId  String   @unique
+  dispatch    Dispatch @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  algorithm   String
+  distanceKm  Float
+  etaMinutes  Float
+  nodeIds     String[]
+  segmentIds  String[]
+  /// [{ lat, lon }] polyline (stored as JSON instead of a RoutePoint table to keep reads cheap)
+  points      Json
+  version     Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model RoadNode {
+  id       String        @id @default(cuid())
+  name     String
+  lat      Float
+  lon      Float
+  outgoing RoadSegment[] @relation("SegmentSource")
+  incoming RoadSegment[] @relation("SegmentDest")
+}
+
+model RoadSegment {
+  id            String       @id @default(cuid())
+  name          String
+  sourceId      String
+  destId        String
+  source        RoadNode     @relation("SegmentSource", fields: [sourceId], references: [id], onDelete: Cascade)
+  dest          RoadNode     @relation("SegmentDest", fields: [destId], references: [id], onDelete: Cascade)
+  distanceKm    Float
+  speedLimitKmh Float
+  baseTimeMin   Float
+  trafficLevel  TrafficLevel @default(LOW)
+  trafficFactor Float        @default(1.0)
+  status        RoadStatus   @default(OPEN)
+  bidirectional Boolean      @default(true)
+  trafficHistory TrafficCondition[]
+
+  @@index([status])
+}
+
+model TrafficCondition {
+  id         String       @id @default(cuid())
+  segmentId  String
+  segment    RoadSegment  @relation(fields: [segmentId], references: [id], onDelete: Cascade)
+  level      TrafficLevel
+  factor     Float
+  setById    String?
+  createdAt  DateTime     @default(now())
+
+  @@index([segmentId, createdAt])
+}
+
+model Notification {
+  id         String           @id @default(cuid())
+  type       NotificationType
+  title      String
+  message    String
+  severity   Priority         @default(MEDIUM)
+  incidentId String?
+  userId     String?
+  user       User?            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  read       Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+
+  @@index([userId, read])
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userName  String?
+  action    String
+  entity    String
+  entityId  String
+  oldValue  Json?
+  newValue  Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([entity, entityId])
+}
+
+model DispatchConfiguration {
+  id                   Int      @id @default(1)
+  distanceWeight       Float    @default(0.30)
+  etaWeight            Float    @default(0.35)
+  capabilityWeight     Float    @default(0.20)
+  trafficWeight        Float    @default(0.10)
+  workloadWeight       Float    @default(0.05)
+  simulationSpeed      Float    @default(4)
+  simulationIntervalSec Int     @default(30)
+  autoDispatch         Boolean  @default(true)
+  notificationsEnabled Boolean  @default(true)
+  updatedAt            DateTime @updatedAt
+}
